@@ -1,0 +1,6 @@
+- In breve in apertura: uno accende il server e crea la stanza, gli altri entrano col codice, tutti aprono lo stesso link con ?ws=.
+- Prima di tutto: serve un server acceso — passi esatti per aprire il terminale nella cartella (barra dell'indirizzo → cmd), cd server, npm install, npm start, tenere la finestra aperta, e cosa fare se npm non viene riconosciuto. Più la variante server online.
+- Passo per passo: giocare in due, diviso tra chi crea la stanza (host) e chi entra (amico), con i nomi esatti dei pulsanti della lobby e il momento in cui si preme Avvia 3D Open World.
+- Quale link mandare all'amico — i tre casi (?ws=ws://IP:3000 in Wi-Fi di casa, ?ws=wss://... con server online, localhost in locale) e come trovare l'IP con ipconfig.
+- Attenzione a ws:// e wss:// — perché il link di GitHub Pages non può parlare con un server ws:// sul tuo PC.
+- Cosa si vede in partita e una tabella "Se non funziona" con i messaggi d'errore tipici e la relativa soluzione.

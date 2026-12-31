@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#10161f">
+  <title>Spaccio in Intervallo — Il gioco di Pino</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* ---------- MULTIPLAYER OPEN WORLD: LOBBY E HUD STANZA ---------- */
+    #mpLobby { position: fixed; inset: 0; z-index: 9500; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(7, 11, 17, .78); backdrop-filter: blur(6px); }
+    #mpLobby.hidden { display: none !important; }
+    .mp-card { width: min(460px, 96vw); max-height: 94vh; overflow: auto; background: linear-gradient(180deg, #1b2635, #121a25); color: #eef3fa; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; padding: 20px 20px 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); font-family: inherit; }
+    .mp-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #7fd3ff; font-weight: 700; }
+    .mp-card h2 { margin: 4px 0 6px; font-size: 24px; line-height: 1.1; }
+    .mp-lead { margin: 0 0 14px; font-size: 13px; line-height: 1.45; color: #b9c6d8; }
+    .mp-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .mp-field span { font-size: 12px; font-weight: 700; color: #cfdcec; }
+    .mp-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: #0e151f; color: #fff; font: inherit; font-size: 15px; outline: none; }
+    .mp-field input:focus { border-color: #7fd3ff; }
+    #mpCodeInput { text-transform: uppercase; letter-spacing: .18em; font-weight: 700; }
+    .mp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mp-row > * { flex: 1 1 140px; }
+    .mp-btn { padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: #25344a; color: #fff; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .mp-btn:hover { background: #2f4260; }
+    .mp-btn:disabled { opacity: .55; cursor: default; }
+    .mp-btn.primary { background: linear-gradient(180deg, #35b6ff, #1b8bd6); border-color: transparent; color: #04121f; }
+    .mp-btn.primary:hover { background: linear-gradient(180deg, #56c5ff, #2599e6); }
+    .mp-btn.ghost { background: transparent; }
+    .mp-status { margin: 12px 0 0; padding: 9px 11px; border-radius: 10px; background: rgba(255, 255, 255, .06); font-size: 13px; color: #cfdcec; min-height: 18px; }
+    .mp-status.err { background: rgba(255, 92, 76, .16); color: #ffb5ab; }
+    .mp-status.ok { background: rgba(66, 214, 143, .14); color: #9cf0c6; }
+    .mp-room { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(127, 211, 255, .08); border: 1px solid rgba(127, 211, 255, .28); }
+    .mp-room.hidden { display: none !important; }
+    .mp-room-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: #b9c6d8; }
+    .mp-room-code strong { font-size: 22px; letter-spacing: .2em; color: #7fd3ff; }
+    .mp-room-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: #dbe6f3; }
+    .mp-room-list li { padding: 3px 0; }
+    .mp-room-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .mp-room-actions .mp-btn { flex: 1 1 140px; }
+    .mp-hud { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(12, 19, 28, .82); border: 1px solid rgba(127, 211, 255, .45); color: #eaf4ff; font-size: clamp(11px, 1.15cqw, 14px); font-weight: 700; letter-spacing: .04em; pointer-events: none; }
+    .mp-hud.hidden { display: none !important; }
+    .mp-hud .mp-dot { width: 8px; height: 8px; border-radius: 50%; background: #42d68f; box-shadow: 0 0 8px #42d68f; }
+    .tag3d.mp { padding: 5px 11px 5px 8px; background: rgba(12, 19, 28, .9); color: #fff; }
+    .tag3d.mp .tag-badge { background: #7fd3ff; color: #04121f; }
+    .tag3d.mp .tag-name { color: #fff; }
+    .tag3d.mp .tag-dealer-text small { color: #9fc0e0; }
+  </style>
+</head>
+<body>
+  <main class="game-shell" id="gameShell">
+    <canvas id="game" width="1280" height="720" aria-label="Scuola vista dall'alto: corridoio, aule, bagni e atrio"></canvas>
+
+    <!-- HUD -->
+    <section id="hud" class="hud hidden" aria-label="Interfaccia di gioco">
+      <header class="hud-top">
+        <div class="hud-left">
+          <div class="hud-card money-card">
+            <div class="hud-label">Obiettivo gita</div>
+            <div class="money-line">
+              <strong id="moneyValue">€0</strong>
+              <span class="money-goal">/ <span id="goalValue">€100</span></span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="moneyBar" class="progress-fill"></div>
+            </div>
+          </div>
+          <div id="missionsCard" class="hud-card missions-card" aria-label="Obiettivi secondari">
+            <div class="hud-label">Obiettivi intervallo <span id="missionsCount">0/3</span></div>
+            <ul id="missionsList" class="missions-list"></ul>
+          </div>
+        </div>
+
+        <div class="hud-card stock-card">
+          <div class="hud-label">Merce nell'armadietto</div>
+          <div id="bags" class="bags" aria-hidden="true"></div>
+        </div>
+
+      </header>
+
+      <div class="action-hint" aria-hidden="true">[H] Barra azioni</div>
+
+      <div id="hotbar2d" class="hotbar3d" role="group" aria-label="Inventario: 5 slot (1 Pugni, 2 Bustine, 3 Energetiche, 4-5 vuoti)">
+        <button class="hslot" data-slot="0" type="button" aria-label="Slot 1: Pugni (bloccato)"></button>
+        <button class="hslot" data-slot="1" type="button" aria-label="Slot 2"></button>
+        <button class="hslot" data-slot="2" type="button" aria-label="Slot 3"></button>
+        <button class="hslot" data-slot="3" type="button" aria-label="Slot 4"></button>
+        <button class="hslot" data-slot="4" type="button" aria-label="Slot 5"></button>
+      </div>
+
+      <footer class="hud-bottom">
+        <div id="zoneChip" class="hud-card zone-chip danger">
+          <span class="zone-dot" aria-hidden="true"></span>
+          <div>
+            <div id="zoneName" class="zone-name">Corridoio</div>
+            <div id="zoneSub" class="zone-sub">Attento ai professori</div>
+          </div>
+        </div>
+
+        <div id="clientsChip" class="hud-card clients-chip">
+          <span class="clients-label">Clienti in attesa</span>
+          <strong id="clientsValue">0</strong>
+        </div>
+      </footer>
+
+      <div id="streakChip" class="hud-card streak-chip hidden" aria-live="polite">
+        <span class="streak-flame" aria-hidden="true">🔥</span>
+        <span class="streak-label">Serie</span>
+        <strong id="streakValue">x2</strong>
+      </div>
+
+      <div id="prompt" class="prompt hidden" role="button" aria-live="polite"></div>
+
+      <div id="alertBanner" class="alert-banner" aria-live="assertive">
+        <span class="alert-eye" aria-hidden="true">👁</span>
+        <span class="alert-text">TI VEDE! SCAPPA!</span>
+        <span class="alert-meter" aria-hidden="true"><i id="alertFill"></i></span>
+      </div>
+
+      <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+      <aside id="invPanel" class="inv-panel hidden" aria-label="Zaino">
+        <div id="invBody" class="inv-body"></div>
+      </aside>
+    </section>
+
+    <!-- ARMADIO DI CASA -->
+    <section id="storageModal" class="overlay dark-overlay storage-overlay hidden" aria-label="Armadio di casa">
+      <div class="storage-card">
+        <div class="kicker">Casa tua</div>
+        <h2>Armadio</h2>
+        <p class="storage-lead">Sposta le cose tra lo zaino e l'armadio. Restano qui anche nelle prossime partite.</p>
+        <div id="storageBody" class="storage-body"></div>
+        <div class="card-actions">
+          <button id="storageCloseBtn" class="btn btn-primary" type="button">Chiudi</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="sleepFade" class="sleep-fade" aria-hidden="true"><span>Zzz…</span></div>
+
+    <!-- MODALITÀ 3D: PRIMA COMPRA, POI VENDI -->
+    <section id="mode3d" class="mode3d hidden" aria-label="Modalità 3D: compra e rivendi">
+      <canvas id="scene3d" aria-label="Scena 3D: parco, strada e scuola"></canvas>
+      <div class="scene-vignette" aria-hidden="true"></div>
+      <div id="fx3d" class="fx3d" aria-hidden="true"></div>
+      <div id="tags3d" class="tags3d" aria-hidden="true"></div>
+
+      <section id="hud3d" class="hud hud3d" aria-label="Interfaccia modalità 3D">
+        <header class="hud-top">
+          <div class="hud-card money-card">
+            <div class="hud-label" id="money3dLabel">Obiettivo gita</div>
+            <div class="money-line">
+              <strong id="money3dValue">€0</strong>
+              <span class="money-goal">/ <span id="goal3dValue">€100</span></span>
+            </div>
+            <div class="progress-track" aria-hidden="true"><div id="money3dBar" class="progress-fill"></div></div>
+            <div id="hp3d" class="hp3d hidden" aria-label="Vita di Pino"><span>Vita</span><div class="hp-track"><i id="hp3dFill"></i></div></div>
+            <div id="wanted3d" class="wanted3d hidden" aria-label="Attenzione della polizia"><span>Polizia</span><div class="wanted-track"><i id="wanted3dFill"></i></div><b id="wanted3dText">Calma</b></div>
+          </div>
+          <div class="hud-card stock-card">
+            <div class="hud-label" id="stock3dLabel">Bustine</div>
+            <div id="bags3d" class="bags" aria-hidden="true"></div>
+            <div id="inv3d" class="inv3d hidden"></div>
+          </div>
+        </header>
+
+        <div class="action-hint" aria-hidden="true">[H] Barra azioni</div>
+        <div id="toolHint" class="tool-hint hidden" aria-live="polite"></div>
+
+        <div id="hotbar3d" class="hotbar3d" role="group" aria-label="Inventario: 5 slot (1 Corpo a corpo, tasti 1-5 per scegliere, Q per usare, X per posare a terra)">
+          <button class="hslot" data-slot="0" type="button" aria-label="Slot 1"></button>
+          <button class="hslot" data-slot="1" type="button" aria-label="Slot 2"></button>
+          <button class="hslot" data-slot="2" type="button" aria-label="Slot 3"></button>
+          <button class="hslot" data-slot="3" type="button" aria-label="Slot 4"></button>
+          <button class="hslot" data-slot="4" type="button" aria-label="Slot 5"></button>
+        </div>
+
+        <div id="ammo3d" class="ammo3d hidden" aria-live="polite"></div>
+
+        <div class="radar3d" aria-label="Radar della città">
+          <canvas id="radar3dCanvas" width="344" height="252"></canvas>
+        </div>
+
+        <div id="phase3d" class="phase-banner"><span class="phase-dot" aria-hidden="true"></span><span id="phase3dText">Fase 1 · Compra</span></div>
+
+        <div id="mpHud" class="mp-hud hidden" aria-live="polite" aria-label="Stanza multiplayer attiva">
+          <span class="mp-dot" aria-hidden="true"></span>
+          <span id="mpHudText">Stanza</span>
+        </div>
+
+        <footer class="hud-bottom three-bottom">
+          <div id="zone3dChip" class="hud-card zone-chip danger">
+            <span class="zone-dot" aria-hidden="true"></span>
+            <div>
+              <div id="zone3dName" class="zone-name">Fornitore</div>
+              <div id="zone3dSub" class="zone-sub">Raggiungi il parco</div>
+            </div>
+          </div>
+          <div class="hud-card clients-chip">
+            <span id="clients3dLabel" class="clients-label">Clienti in attesa</span>
+            <strong id="clients3dValue">0</strong>
+          </div>
+        </footer>
+
+        <div id="roll3d" class="roll3d hidden" aria-live="polite">
+          <span class="roll-label">Stai rollando…</span>
+          <div class="roll-track" aria-hidden="true"><i id="rollFill"></i></div>
+        </div>
+
+        <div id="fxChip3d" class="fx-chip3d hidden" aria-live="polite"></div>
+
+        <div id="streak3dChip" class="hud-card streak-chip hidden" aria-live="polite">
+          <span class="streak-flame" aria-hidden="true">🔥</span>
+          <span class="streak-label">Serie</span>
+          <strong id="streak3dValue">x2</strong>
+        </div>
+
+        <div id="prompt3d" class="prompt hidden" role="button" aria-live="polite"></div>
+        <div id="toastStack3d" class="toast-stack" aria-live="polite"></div>
+      </section>
+
+      <div id="cutscene3d" class="cutscene3d" aria-live="polite">
+        <div class="deal-card">
+          <div class="deal-kicker">Transazione in corso</div>
+          <div class="deal-title">6 bustine</div>
+          <div class="deal-sub">Paghi <strong>€20</strong> · ricevi la merce</div>
+        </div>
+        <div id="cutsceneCaption" class="cutscene-caption">Omar apre il borsone e tira fuori una bustina trasparente...</div>
+      </div>
+
+      <div id="shop3d" class="shop3d hidden" role="dialog" aria-label="Shop 24H di Nadia">
+        <div class="shop-card">
+          <div class="shop-kicker">SHOP 24H</div>
+          <h3>Tabaccheria di Nadia</h3>
+          <p id="shopCash" class="shop-cash">Portafoglio: €0</p>
+          <div class="shop-preview" aria-hidden="true">
+            <span class="shop-preview-glow"></span>
+            <img class="shop-preview-img" src="FOTO%20SIGARETTA%20ELETTRONICA/images.jpg" alt="" onerror="this.style.display='none'">
+            <span class="shop-preview-vapor v1"></span><span class="shop-preview-vapor v2"></span><span class="shop-preview-vapor v3"></span>
+            <span class="shop-preview-tag">e-cig · 10 tiri</span>
+          </div>
+          <div class="shop-items">
+            <button class="shop-item" data-shop="cig" type="button"><span class="shop-ico">🚬</span><span class="shop-info"><strong>Sigaretta</strong><small>1 pezzo · la fumi con C</small></span><b>€2</b></button>
+            <button class="shop-item" data-shop="pack" type="button"><span class="shop-ico">📦</span><span class="shop-info"><strong>Pacchetto</strong><small>5 sigarette</small></span><b>€7</b></button>
+            <button class="shop-item" data-shop="energy" type="button"><span class="shop-ico">⚡</span><span class="shop-info"><strong>Energetica</strong><small>+50 vita · usala con Q</small></span><b>€5</b></button>
+            <button class="shop-item shop-item-ecig" data-shop="ecig" type="button"><span class="shop-ico shop-ico-photo"><img src="FOTO%20SIGARETTA%20ELETTRONICA/images.jpg" alt="" onerror="this.style.display='none'"></span><span class="shop-info"><strong>Sigaretta elettronica</strong><small>e-cig · 10 tiri · la usi con Q</small></span><b>€10</b></button>
+          </div>
+          <p class="shop-hint">Gli acquisti vanno nello zaino (5 slot). Tasti <kbd>1</kbd>–<kbd>5</kbd> per scegliere, <kbd>Q</kbd> per usare, <kbd>X</kbd> per posare a terra.</p>
+          <button id="shopCloseBtn" class="btn btn-ghost btn-small" type="button">Chiudi (E)</button>
+        </div>
+      </div>
+
+      <div id="autoModal" class="auto3d hidden" role="dialog" aria-label="Autosalone: scegli un'auto">
+        <div class="auto-card">
+          <div class="shop-kicker">AUTOSALONE</div>
+          <h3>Auto di Ruggero</h3>
+          <p id="autoCash" class="shop-cash">Portafoglio: €0</p>
+          <div id="autoBody" class="auto-list"></div>
+          <p class="shop-hint">Scegli un modello e compralo. L'auto compare nel parcheggio qui fuori: avvicinati e premi <kbd>E</kbd> per salire. Alla guida: <kbd>W</kbd> accelera, <kbd>S</kbd> frena o vai in retro, <kbd>A</kbd><kbd>D</kbd> sterza, <kbd>Spazio</kbd> freno a mano, <kbd>E</kbd> scendi. Il clacson è nella barra azioni (<kbd>H</kbd>).</p>
+          <button id="autoCloseBtn" class="btn btn-ghost btn-small" type="button">Chiudi (E)</button>
+        </div>
+      </div>
+
+      <div id="elecModal" class="elec3d hidden" role="dialog" aria-label="Negozio di elettronica">
+        <div class="elec-card">
+          <div class="shop-kicker">ELETTRONICA</div>
+          <h3>ElettroPiù</h3>
+          <p id="elecCash" class="shop-cash">Portafoglio: €0</p>
+          <div class="elec-preview" aria-hidden="true">
+            <span class="elec-glow"></span>
+            <span class="elec-phone-demo"><i class="elec-phone-screen"></i></span>
+            <span class="elec-tag">Smartphone · app incluse</span>
+          </div>
+          <div class="elec-items">
+            <button class="elec-item" id="elecBuyPhone" data-elec="phone" type="button">
+              <span class="shop-ico">📱</span>
+              <span class="shop-info"><strong>Smartphone</strong><small>1 pezzo · app: Fotocamera, Galleria, Note, Mappe, Musica</small></span>
+              <b id="elecPhonePrice">€100</b>
+            </button>
+          </div>
+          <p class="shop-hint">Lo smartphone va nello zaino. Scegli il suo slot con <kbd>1</kbd>–<kbd>5</kbd> e aprilo con <kbd>Q</kbd> (o con il tasto Azione su mobile).</p>
+          <button id="elecCloseBtn" class="btn btn-ghost btn-small" type="button">Chiudi (E)</button>
+        </div>
+      </div>
+
+      <div id="shadyModal" class="shady3d hidden" role="dialog" aria-label="Tizio losco: armi e munizioni">
+        <div class="shady-card">
+          <div class="shop-kicker">MERCATO NERO</div>
+          <h3>Tizio losco</h3>
+          <p class="shady-line">«Psst… armi a poco prezzo. I colpi li vendo solo io.»</p>
+          <p id="shadyCash" class="shop-cash">Portafoglio: €0</p>
+          <div id="shadyBody" class="shady-list"></div>
+          <p class="shop-hint">Le armi vanno nello zaino (5 slot). Scegli lo slot con <kbd>1</kbd>–<kbd>5</kbd>, spara con <kbd>Q</kbd> o <kbd>LMB</kbd>, ricarica con <kbd>R</kbd>. I colpi si comprano <strong>solo qui</strong>.</p>
+          <button id="shadyCloseBtn" class="btn btn-ghost btn-small" type="button">Chiudi (E)</button>
+        </div>
+      </div>
+
+      <div id="unbox3d" class="unbox3d hidden" aria-live="polite">
+        <div class="unbox-stage" aria-hidden="true">
+          <span class="unbox-box"><i class="unbox-lid"></i><i class="unbox-phone">📱</i></span>
+          <span class="unbox-label">Smartphone</span>
+        </div>
+        <p class="unbox-note">Scarti la scatola…</p>
+      </div>
+
+      <div id="phone3d" class="phone3d hidden" role="dialog" aria-label="Smartphone">
+        <div class="phone-card">
+          <div class="phone-body">
+            <div id="phoneScreen" class="phone-screen">
+              <div class="phone-status"><span id="phoneClock">12:00</span><span class="phone-island" aria-hidden="true"></span><span id="phoneBattery">86%</span></div>
+              <div id="phoneView" class="phone-view"></div>
+            </div>
+            <button id="phoneHomeBtn" class="phone-homebtn" type="button" aria-label="Torna alla home"></button>
+          </div>
+        </div>
+        <button id="phoneCloseBtn" class="phone-closebtn btn btn-ghost btn-small" type="button">Chiudi ✕</button>
+      </div>
+
+      <section id="pause3dScreen" class="overlay dark-overlay hidden" aria-label="Gioco in pausa">
+        <div class="pause-card">
+          <div class="kicker">Modalità 3D</div>
+          <h2>Pausa</h2>
+          <p>La città può aspettare.</p>
+          <div class="pause-keys">
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> muoviti</span>
+            <span><kbd>E</kbd> compra o vendi</span>
+            <span><kbd>R</kbd> rolla · <kbd>F</kbd> pugno · <kbd>G</kbd> fuma canna · <kbd>C</kbd> sigaretta (Open World)</span>
+            <span><kbd>1</kbd>–<kbd>5</kbd> inventario · <kbd>Q</kbd> usa oggetto · <kbd>X</kbd> posa a terra · <kbd>E</kbd> raccogli</span>
+            <span><kbd>W</kbd><kbd>S</kbd> accelera/frena · <kbd>A</kbd><kbd>D</kbd> sterza · <kbd>Spazio</kbd> freno a mano · <kbd>E</kbd> sali/scendi dall'auto</span>
+            <span><kbd>H</kbd> barra azioni (clacson, oggetti, zaino, pausa)</span>
+            <span>Slot 1 (tool bloccato): <kbd>LMB</kbd> pugno · <kbd>Q</kbd> calcio sx · <kbd>R</kbd> colpo destro · <kbd>G</kbd> trasporta corpi svenuti</span>
+          </div>
+          <div id="saveTools3d" class="save-tools3d hidden" aria-label="Salvataggio Open World">
+            <div class="save-tools-head">
+              <span class="save-tools-title">💾 Salvataggio Open World</span>
+              <small id="save3dState" class="save-tools-state">Autosalvataggio ogni 10s</small>
+            </div>
+            <div class="save-tools-row">
+              <button id="saveNow3dBtn" class="btn btn-primary btn-small" type="button">Salva ora</button>
+              <button id="exportSave3dBtn" class="btn btn-ghost btn-small" type="button">Esporta backup (.json)</button>
+              <button id="importSave3dBtn" class="btn btn-ghost btn-small" type="button">Importa backup (.json)</button>
+              <button id="resetSave3dBtn" class="btn btn-ghost btn-small danger" type="button">Nuova partita / Reset dati</button>
+              <input id="importSave3dInput" class="hidden" type="file" accept=".json,application/json" aria-hidden="true" tabindex="-1">
+            </div>
+            <p class="save-tools-note">I progressi Open World si salvano da soli nel browser dopo ogni azione importante e ogni 10 secondi. Il backup .json serve per conservarli o spostarli su un altro dispositivo.</p>
+          </div>
+          <div class="card-actions">
+            <button id="resume3dBtn" class="btn btn-primary" type="button">Continua</button>
+            <button id="restart3dBtn" class="btn btn-ghost" type="button">Ricomincia</button>
+            <button id="settings3dBtn" class="btn btn-ghost" type="button">Impostazioni</button>
+            <button id="menu3dBtn" class="btn btn-ghost" type="button">Torna al menu</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="win3dScreen" class="overlay dark-overlay hidden" aria-label="Hai vinto in 3D">
+        <div class="win-card">
+          <div class="win-ray left" aria-hidden="true"></div>
+          <div class="win-ray right" aria-hidden="true"></div>
+          <div class="kicker success">Obiettivo raggiunto</div>
+          <h2>Gita pagata!</h2>
+          <p class="win-lead">Prima ha comprato, poi ha rivenduto. <span id="win3dHero">Pino</span> ha messo da parte <strong id="win3dMoney">€100</strong>.</p>
+          <div class="win-stats">
+            <div class="stat"><span>Buste vendute</span><strong id="win3dBags">0</strong></div>
+            <div class="stat"><span>Incasso</span><strong id="win3dRevenue">€0</strong></div>
+            <div class="stat"><span>Spesa</span><strong id="win3dCost">€20</strong></div>
+            <div class="stat"><span>Tempo</span><strong id="win3dTime">0:00</strong></div>
+          </div>
+          <p class="win-missions" id="win3dMissions"></p>
+          <p class="win-quote">«Prima compra, poi rivende. Pino non sbaglia un colpo.»</p>
+          <div class="card-actions">
+            <button id="replay3dBtn" class="btn btn-primary" type="button">Rigioca 3D</button>
+            <button id="menu3dWinBtn" class="btn btn-ghost" type="button">Torna al menu</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- BARRA AZIONI A SCOMPARSA (H) -->
+    <aside id="actionBar" class="action-bar" aria-label="Barra azioni" aria-hidden="true">
+      <div class="action-bar-head">
+        <span class="action-bar-title">Barra azioni</span>
+        <span class="action-bar-close"><kbd>H</kbd> chiudi · <kbd>Esc</kbd></span>
+      </div>
+      <div class="action-bar-body">
+        <div id="actions2d" class="action-group" role="group" aria-label="Azioni 2D">
+          <button id="invBtn" class="icon-btn action-btn" type="button" title="Zaino (I)" aria-label="Apri lo zaino">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 8V6.5a4 4 0 0 1 8 0V8M6.5 8h11a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Zm3.5 5.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="action-label">Zaino</span>
+          </button>
+          <button id="audioBtn" class="icon-btn action-btn" type="button" title="Audio (M)" aria-label="Attiva o disattiva l'audio" data-audio-btn>
+            <svg class="ic-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4z" fill="currentColor"/>
+              <path d="M15.5 8.6a5 5 0 0 1 0 6.8M18.2 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <svg class="ic-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4z" fill="currentColor"/>
+              <path d="M16 9l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="action-label">Audio</span>
+          </button>
+          <button id="pauseBtn" class="icon-btn action-btn" type="button" title="Pausa (P)" aria-label="Metti in pausa">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+              <rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+            </svg>
+            <span class="action-label">Pausa</span>
+          </button>
+        </div>
+        <div id="actions3d" class="action-group" role="group" aria-label="Azioni 3D">
+          <button id="audio3dBtn" class="icon-btn action-btn" type="button" title="Audio (M)" aria-label="Attiva o disattiva l'audio" data-audio-btn>
+            <svg class="ic-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4z" fill="currentColor"/>
+              <path d="M15.5 8.6a5 5 0 0 1 0 6.8M18.2 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <svg class="ic-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4z" fill="currentColor"/>
+              <path d="M16 9l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="action-label">Audio</span>
+          </button>
+          <button id="pause3dBtn" class="icon-btn action-btn" type="button" title="Pausa (P)" aria-label="Metti in pausa">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+              <rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+            </svg>
+            <span class="action-label">Pausa</span>
+          </button>
+          <div id="openHelp3d" class="open-help3d hidden" aria-label="Comandi Open World">
+            <button id="openBtnE" class="open-key" type="button"><kbd>E</kbd> Azione</button>
+            <button id="openBtnR" class="open-key" type="button"><kbd>R</kbd> Rolla</button>
+            <button id="openBtnF" class="open-key" type="button"><kbd>F</kbd> Pugno</button>
+            <button id="openBtnG" class="open-key" type="button"><kbd>G</kbd> Fuma canna</button>
+            <button id="openBtnC" class="open-key" type="button"><kbd>C</kbd> Sigaretta</button>
+            <button id="openBtnQ" class="open-key" type="button"><kbd>Q</kbd> Usa oggetto</button>
+            <button id="openBtnX" class="open-key" type="button"><kbd>X</kbd> Posa a terra</button>
+            <button id="openBtnH" class="open-key" type="button"><span aria-hidden="true">📣</span> Clacson</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- SCHERMATA INIZIALE -->
+    <section id="startScreen" class="overlay start-overlay" aria-label="Schermata iniziale">
+      <div class="start-card">
+        <div class="start-copy">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> Un gioco di sopravvivenza scolastica</div>
+          <h1 class="start-title">Spaccio <span>in intervallo</span></h1>
+          <p class="story">
+            <span id="storyName">Pino</span> è uno studente povero. La gita costa <strong>€100</strong> e a casa non ci sono.
+            L'idea è semplice: spacciare la marijuana che tiene nell'armadietto, nei bagni della scuola, e schivare i professori.
+            Le aule sono aperte: nasconditi in classe, torna a casa a dormire e organizza lo zaino.
+          </p>
+
+          <label class="name-field" for="heroNameInput">
+            <span>Nome del protagonista</span>
+            <input id="heroNameInput" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Pino" aria-label="Nome del protagonista">
+          </label>
+
+          <div class="controls" aria-label="Comandi">
+            <div class="control"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Muoviti</span></div>
+            <div class="control"><span class="keys"><kbd>E</kbd></span><span>Azione</span></div>
+            <div class="control"><span class="keys"><kbd>I</kbd></span><span>Zaino</span></div>
+            <div class="control"><span class="keys"><kbd>Q</kbd></span><span>Usa oggetto in mano</span></div>
+            <div class="control"><span class="keys"><kbd>P</kbd></span><span>Pausa</span></div>
+            <div class="control"><span class="keys"><kbd>M</kbd></span><span>Audio</span></div>
+            <div class="control"><span class="keys"><kbd>H</kbd></span><span>[H] Barra azioni</span></div>
+            <div class="control"><span class="keys"><kbd>1</kbd>–<kbd>5</kbd></span><span>Inventario (slot 1 = Pugni)</span></div>
+          </div>
+
+          <div class="start-actions">
+            <button id="startBtn" class="btn btn-primary" type="button">
+              Gioca in 2D
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button id="start3dBtn" class="btn btn-3d" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 7.2v9.6L12 21.2 4 16.8V7.2L12 2.8Zm0 0v9m0 0 8-4.6m-8 4.6-8-4.6m8 4.6v9.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              3D · Storia <span class="btn-sub">Compra e rivendi</span>
+            </button>
+            <button id="start3dOpenBtn" class="btn btn-3d open" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 9h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+              3D · Open World <span class="btn-sub">Roll, pugni, shop, polizia</span>
+            </button>
+            <button id="startMpBtn" class="btn btn-ghost" type="button">
+              🌐 Multiplayer <span class="btn-sub">Open World · 2–8 stanze</span>
+            </button>
+          </div>
+          <p class="start-modes-note">In 3D: <strong>Storia</strong> = compra da Omar e rivendi (€100 per la gita). <strong>Open World</strong> = gira la città, compra erba, rolla le canne (R), vendile ai passanti o nei bagni della scuola (E), mena pugni (F), fuma canne (G) o sigarette (C) o sigarette elettroniche (Q, 10 tiri, €10 dallo Shop 24H), compra un'auto all'Autosalone e guidala nell'area est con rotatoria e viale, e scappa dalla polizia. All'ElettroPiù (lato sud, a ovest) compri uno smartphone da €100 con Fotocamera, Galleria, Note, Mappe e Musica: aprilo dallo zaino con Q. In fondo all'angolo sud-ovest c'è il <strong>tizio losco</strong>: vende pistola, revolver, fucile compatto e i colpi (solo lui). Scegli l'arma con 1-5, spara con Q o LMB, ricarica con R. Lo slot 1 è sempre il tool bloccato <strong>Corpo a corpo / Trasporto</strong>: con lo slot 1 attivo <kbd>LMB</kbd> = pugno, <kbd>Q</kbd> = calcio sinistro, <kbd>R</kbd> = colpo destro, <kbd>G</kbd> = raccogli/trasporta/rilascia i corpi svenuti (timer 15s). L'<strong>Open World</strong> salva da solo i progressi nel browser: dal menu Pausa puoi <strong>Salva ora</strong>, <strong>Esporta backup (.json)</strong>, <strong>Importa backup (.json)</strong> o fare <strong>Nuova partita / Reset dati</strong>.</p>
+
+          <div class="difficulty" role="group" aria-label="Difficoltà modalità 2D">
+            <span class="difficulty-label">Difficoltà 2D</span>
+            <button class="diff-btn" data-diff="facile" type="button">Intervallo <small>facile</small></button>
+            <button class="diff-btn" data-diff="normale" type="button">Ricreazione <small>normale</small></button>
+            <button class="diff-btn" data-diff="difficile" type="button">Ultima ora <small>difficile</small></button>
+          </div>
+
+          <div class="start-meta">
+            <div id="achBadges" class="ach-badges" aria-hidden="true"></div>
+            <button id="achBtn" class="btn btn-ghost btn-small" type="button">Traguardi <span id="achCount">0/19</span></button>
+            <button id="settingsStartBtn" class="btn btn-ghost btn-small" type="button">Impostazioni</button>
+          </div>
+          <p class="start-disclaimer">Storia di fantasia. Nessuna istruzione reale. I professori sono tutti immaginari.</p>
+        </div>
+
+        <aside class="id-card" aria-label="Tessera studente di Pino">
+          <div class="id-top">
+            <span>Scuola Media Superiore</span>
+            <span class="id-year">A.S. 2026/27</span>
+          </div>
+          <div class="id-photo">
+            <canvas id="portrait" width="600" height="600" aria-label="Ritratto di Pino: capelli scuri con ciuffo folto, grandi occhiali neri rettangolari e maglietta chiara"></canvas>
+          </div>
+          <div class="id-bottom">
+            <div class="id-name"><b id="idName">Pino</b> <span>· 3ª B</span></div>
+            <div class="id-role">Studente. Povero. Con un piano.</div>
+          </div>
+          <div class="id-quote">«La gita non si paga da sola.»</div>
+          <span class="id-stamp" aria-hidden="true">SQUATTATO</span>
+        </aside>
+      </div>
+    </section>
+
+    <!-- PAUSA -->
+    <section id="pauseScreen" class="overlay dark-overlay hidden" aria-label="Gioco in pausa">
+      <div class="pause-card">
+        <div class="kicker">Intervallo sospeso</div>
+        <h2>Pausa</h2>
+        <p>Il corridoio può aspettare. I professori, per fortuna, no.</p>
+        <div class="pause-keys">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> muoviti</span>
+          <span><kbd>E</kbd> azione</span>
+          <span><kbd>I</kbd> zaino</span>
+          <span><kbd>Q</kbd> usa oggetto in mano</span>
+          <span><kbd>H</kbd> barra azioni</span>
+        </div>
+        <div class="card-actions">
+          <button id="resumeBtn" class="btn btn-primary" type="button">Continua</button>
+          <button id="restartFromPauseBtn" class="btn btn-ghost" type="button">Ricomincia</button>
+          <button id="settings2dBtn" class="btn btn-ghost" type="button">Impostazioni</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEQUESTRO -->
+    <section id="bustScreen" class="overlay bust-overlay hidden" aria-live="assertive">
+      <div class="bust-card">
+        <div class="bust-stamp">Sequestro!</div>
+        <h2 id="bustTitle">Ti ha beccato Prof. Righi</h2>
+        <p id="bustDetail">−2 bustine · −€10</p>
+        <p class="bust-hint">Torna in atrio e riprova. Resta fuori dai coni gialli dei professori.</p>
+      </div>
+    </section>
+
+    <!-- VITTORIA -->
+    <section id="winScreen" class="overlay dark-overlay hidden" aria-label="Hai vinto">
+      <div class="win-card">
+        <div class="win-ray left" aria-hidden="true"></div>
+        <div class="win-ray right" aria-hidden="true"></div>
+        <div class="kicker success">Obiettivo raggiunto</div>
+        <h2>Gita pagata!</h2>
+        <p class="win-lead">Pino ha messo da parte <strong id="winMoney">€100</strong>. La quota è coperta e la valigia è quasi pronta.</p>
+
+        <div class="win-stats">
+          <div class="stat"><span>Buste vendute</span><strong id="winSold">0</strong></div>
+          <div class="stat"><span>Tempo</span><strong id="winTime">0:00</strong></div>
+          <div class="stat"><span>Sequestri</span><strong id="winCaught">0</strong></div>
+          <div class="stat"><span>Clienti persi</span><strong id="winMissed">0</strong></div>
+        </div>
+
+        <p class="win-missions" id="winMissions"></p>
+        <p class="win-quote" id="winQuote">«La professoressa di storia non sospetterà mai di Pino.»</p>
+        <div class="card-actions">
+          <button id="replayBtn" class="btn btn-primary" type="button">Rigioca</button>
+          <button id="menuBtn" class="btn btn-ghost" type="button">Torna al menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRAGUARDI E RECORD -->
+    <section id="achScreen" class="overlay dark-overlay ach-overlay hidden" aria-label="Traguardi e record">
+      <div class="ach-card">
+        <div class="kicker">Progressi</div>
+        <h2>Traguardi</h2>
+        <p class="ach-lead">Sblocca i traguardi giocando in 2D e in 3D. I progressi restano salvati su questo dispositivo.</p>
+        <div id="achList" class="ach-list"></div>
+        <div id="achRecords" class="ach-records"></div>
+        <div class="card-actions">
+          <button id="achCloseBtn" class="btn btn-primary" type="button">Chiudi</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMPOSTAZIONI -->
+    <section id="settingsScreen" class="overlay dark-overlay settings-overlay hidden" aria-label="Impostazioni">
+      <div class="pause-card settings-card">
+        <div class="kicker">Impostazioni</div>
+        <h2>Impostazioni</h2>
+        <p>Scegli come giocare in 3D. La scelta resta salvata su questo dispositivo.</p>
+        <div class="view-setting">
+          <span class="view-setting-label">Visuale 3D</span>
+          <div class="view-opts" role="group" aria-label="Visuale in modalità 3D">
+            <button class="view-opt" data-view="third" type="button" aria-pressed="true">Terza persona <small>Vedi il protagonista</small></button>
+            <button class="view-opt" data-view="first" type="button" aria-pressed="false">Prima persona <small>Vedi con i suoi occhi</small></button>
+          </div>
+          <p class="view-hint">In prima persona: clicca sulla scena per bloccare il mouse, muovi il mouse per guardare. <kbd>W</kbd><kbd>S</kbd> avanti e indietro, <kbd>A</kbd><kbd>D</kbd> di lato, <kbd>←</kbd><kbd>→</kbd> per girarti.</p>
+        </div>
+        <div class="card-actions">
+          <button id="settingsCloseBtn" class="btn btn-primary" type="button">Chiudi</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMANDI TOUCH -->
+    <div id="touchControls" class="touch-controls off" aria-hidden="true">
+      <div class="dpad">
+        <button class="tbtn up" data-code="ArrowUp" type="button" aria-label="Su">▲</button>
+        <button class="tbtn left" data-code="ArrowLeft" type="button" aria-label="Sinistra">◀</button>
+        <button class="tbtn right" data-code="ArrowRight" type="button" aria-label="Destra">▶</button>
+        <button class="tbtn down" data-code="ArrowDown" type="button" aria-label="Giù">▼</button>
+      </div>
+      <button id="touchAction" class="tbtn action" type="button" aria-label="Vendi o rifornisci">E<small>Azione</small></button>
+      <div id="touch3d" class="touch3d" role="group" aria-label="Azioni 3D Open World">
+        <button class="t3btn" data-act="e" type="button" aria-label="Azione">E<small>Azione</small></button>
+        <button class="t3btn" data-act="q" type="button" aria-label="Usa oggetto">Q<small>Usa</small></button>
+        <button class="t3btn" data-act="r" type="button" aria-label="Rolla">R<small>Rolla</small></button>
+        <button class="t3btn" data-act="f" type="button" aria-label="Pugno">F<small>Pugno</small></button>
+        <button class="t3btn" data-act="g" type="button" aria-label="Fuma canna">G<small>Canna</small></button>
+        <button class="t3btn" data-act="c" type="button" aria-label="Fuma sigaretta">C<small>Sigaretta</small></button>
+        <button class="t3btn" data-act="x" type="button" aria-label="Posa a terra">X<small>Posa</small></button>
+        <button class="t3btn" data-act="h" type="button" aria-label="Clacson">📣<small>Clacson</small></button>
+      </div>
+    </div>
+  </main>
+
+  <div class="rotate-note" aria-hidden="true">Ruota il telefono in orizzontale per giocare meglio.</div>
+
+  <!-- LOBBY MULTIPLAYER — 3D Open World (2–8 giocatori) -->
+  <section id="mpLobby" class="hidden" role="dialog" aria-modal="true" aria-label="Lobby multiplayer 3D Open World">
+    <div class="mp-card">
+      <div class="mp-kicker">Multiplayer · solo 3D Open World</div>
+      <h2>Gioca in stanza</h2>
+      <p class="mp-lead">Metti il tuo nome e il codice della stanza. Se non hai un codice, creane uno: lo mandi all'amico e lui lo scrive qui. Fino a 8 giocatori. Gli altri li vedi nella tua stessa zona: strada, scuola o casa.</p>
+
+      <label class="mp-field" for="mpName">
+        <span>Il tuo nome</span>
+        <input id="mpName" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pino" aria-label="Il tuo nome">
+      </label>
+
+      <label class="mp-field" for="mpCodeInput">
+        <span>Codice stanza</span>
+        <input id="mpCodeInput" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABCDE" aria-label="Codice stanza">
+      </label>
+
+      <div class="mp-row">
+        <button id="mpJoinBtn" class="mp-btn primary" type="button">Entra nella stanza</button>
+      </div>
+      <div class="mp-row" style="margin-top: 8px;">
+        <button id="mpCreateBtn" class="mp-btn" type="button">Non hai un codice? Creane uno</button>
+      </div>
+
+      <p id="mpStatus" class="mp-status" aria-live="polite">Pronto. Metti il nome, scrivi il codice dell'amico e premi «Entra nella stanza».</p>
+
+      <div id="mpRoom" class="mp-room hidden" aria-live="polite">
+        <div class="mp-room-code"><span>Stanza attiva</span><strong id="mpRoomCode">-----</strong></div>
+        <ul id="mpRoomList" class="mp-room-list"></ul>
+        <div class="mp-room-actions">
+          <button id="mpStartBtn" class="mp-btn primary" type="button">Avvia 3D Open World</button>
+          <button id="mpLeaveBtn" class="mp-btn ghost" type="button">Esci dalla stanza</button>
+        </div>
+      </div>
+
+      <div class="mp-room-actions">
+        <button id="mpCloseBtn" class="mp-btn ghost" type="button">Chiudi</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="vendor/three.min.js"></script>
+  <script>
+    if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"><\/script>');
+  </script>
+  <script src="meta.js"></script>
+  <script src="game.js"></script>
+  <script src="net.js"></script>
+  <script src="mode3d.js"></script>
+  <script>
+    /* ---------- LOBBY MULTIPLAYER (usa finestra.Net) ---------- */
+    (function () {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const lobby = $('mpLobby'), openBtn = $('startMpBtn');
+      const nameInput = $('mpName'), codeInput = $('mpCodeInput');
+      const createBtn = $('mpCreateBtn'), joinBtn = $('mpJoinBtn');
+      const statusEl = $('mpStatus'), roomBox = $('mpRoom'), roomCodeEl = $('mpRoomCode'), roomListEl = $('mpRoomList');
+      const startBtn = $('mpStartBtn'), leaveBtn = $('mpLeaveBtn'), closeBtn = $('mpCloseBtn');
+      if (!lobby || !window.Net) return;
+
+      let busy = false;
+      let lastStatus = null;
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.classList.toggle('err', kind === 'err');
+        statusEl.classList.toggle('ok', kind === 'ok');
+      }
+
+      function defaultName() {
+        try {
+          if (window.GameMeta && window.GameMeta.getName) {
+            const n = window.GameMeta.getName();
+            if (n) return n;
+          }
+        } catch (e) { /* ignora */ }
+        return 'Pino';
+      }
+
+      function syncUi() {
+        const st = window.Net.getStatus();
+        lastStatus = st;
+        roomBox.classList.toggle('hidden', !st.inRoom);
+        if (st.inRoom) {
+          roomCodeEl.textContent = st.code || '-----';
+          const others = window.Net.getPlayers();
+          let html = '<li>👤 ' + escapeHtml(st.name || 'Tu') + ' (tu)</li>';
+          for (let i = 0; i < others.length; i++) html += '<li>👤 ' + escapeHtml(others[i].name) + '</li>';
+          roomListEl.innerHTML = html;
+        }
+        createBtn.disabled = busy;
+        joinBtn.disabled = busy;
+        startBtn.disabled = busy;
+        if (busy) return;
+        if (st.inRoom) {
+          setStatus('Sei nella stanza ' + st.code + ' · ' + window.Net.getPlayers().length + ' altri giocatori. Premi «Avvia 3D Open World».', 'ok');
+        } else if (st.connecting) {
+          setStatus('Collegamento al gioco in corso…', '');
+        } else if (st.connected) {
+          setStatus('Pronto. Metti il nome, scrivi il codice dell\'amico e premi «Entra nella stanza».', 'ok');
+        } else if (st.error) {
+          setStatus('Server non raggiungibile. Controlla che il server multiplayer sia acceso e riprova.', 'err');
+        } else {
+          setStatus('Pronto. Metti il nome, scrivi il codice dell\'amico e premi «Entra nella stanza».', '');
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      }
+
+      function playerName() {
+        const n = String(nameInput.value || '').trim().slice(0, 16);
+        if (n) { try { localStorage.setItem('spaccio_mp_name', n); } catch (e) {} return n; }
+        return defaultName();
+      }
+
+      function refreshRemoteListSoon() {
+        // aggiorna l'elenco giocatori quando arrivano nuovi snapshot
+        setTimeout(() => { if (!lobby.classList.contains('hidden')) syncUi(); }, 80);
+      }
+
+      function openLobby() {
+        if (!nameInput.value) {
+          let saved = '';
+          try { saved = localStorage.getItem('spaccio_mp_name') || ''; } catch (e) {}
+          nameInput.value = saved || defaultName();
+        }
+        lobby.classList.remove('hidden');
+        syncUi();
+        // Se il server non è ancora collegato, si collega da solo: chi gioca
+        // non deve premere né scrivere indirizzi.
+        try {
+          const st = window.Net.getStatus();
+          if (!st.connected && !st.connecting) window.Net.connect();
+        } catch (e) { /* ignora */ }
+        nameInput.focus();
+      }
+
+      function closeLobby() {
+        lobby.classList.add('hidden');
+      }
+
+      if (openBtn) openBtn.addEventListener('click', (e) => { e.preventDefault(); openLobby(); });
+      closeBtn.addEventListener('click', closeLobby);
+      lobby.addEventListener('click', (e) => { if (e.target === lobby) closeLobby(); });
+      document.addEventListener('keydown', (e) => {
+        if (lobby.classList.contains('hidden')) return;
+        if (e.key === 'Escape') { e.preventDefault(); closeLobby(); }
+      }, true);
+
+      createBtn.addEventListener('click', () => {
+        if (busy) return;
+        busy = true; syncUi(); setStatus('Creo la stanza…', '');
+        window.Net.createRoom(playerName())
+          .then((res) => {
+            busy = false; syncUi();
+            setStatus('Stanza ' + res.code + ' creata. Manda questo codice all\'amico: lui lo scrive qui e preme «Entra nella stanza». Poi premi «Avvia 3D Open World».', 'ok');
+          })
+          .catch(() => { busy = false; syncUi(); setStatus('Server non raggiungibile: non riesco a creare la stanza. Controlla che il server multiplayer sia acceso e riprova.', 'err'); });
+      });
+
+      joinBtn.addEventListener('click', () => {
+        if (busy) return;
+        const code = String(codeInput.value || '').trim().toUpperCase();
+        if (code.length < 4 || code.length > 6) { setStatus('Il codice della stanza ha 4-6 caratteri (es. K7Q2M).', 'err'); return; }
+        busy = true; syncUi(); setStatus('Entro nella stanza ' + code + '…', '');
+        window.Net.joinRoom(code, playerName())
+          .then((res) => { busy = false; syncUi(); setStatus('Sei nella stanza ' + res.code + '. Premi «Avvia 3D Open World».', 'ok'); })
+          .catch(() => { busy = false; syncUi(); setStatus('Nessuna stanza con il codice ' + code + '. Controlla il codice o chiedi all\'amico di crearla di nuovo.', 'err'); });
+      });
+
+      leaveBtn.addEventListener('click', () => {
+        window.Net.leaveRoom().then(() => { syncUi(); setStatus('Uscito dalla stanza. Il single-player resta invariato.', ''); });
+      });
+
+      startBtn.addEventListener('click', () => {
+        goMpWorld();
+      });
+
+      codeInput.addEventListener('input', () => {
+        codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      });
+
+      window.Net.onStatus(syncUi);
+      window.Net.onPlayerJoin(refreshRemoteListSoon);
+      window.Net.onPlayerLeave(refreshRemoteListSoon);
+      window.Net.onSnapshot(() => { if (!lobby.classList.contains('hidden')) refreshRemoteListSoon(); });
+
+      /* Se si è già dentro il mondo 3D e si entra in una stanza,
+         il motore deve agganciare subito i nuovi giocatori. */
+      function refreshNet3D() {
+        const p3 = window.__pino3d;
+        if (p3 && p3.refreshNet) { try { p3.refreshNet(); } catch (e) {} }
+      }
+      window.addEventListener('mp-started', refreshNet3D);
+
+      /* ---------- MODALITÀ MULTIPLAYER ----------
+         Il multiplayer è un'interruttore: si accende dalla lobby o dal
+         pulsante "3D · Open World" e resta acceso finché non si torna
+         al 2D o alla Storia. I listener originali dei pulsanti vengono
+         lasciati intatti: qui si aggiunge solo il passaggio che avvia
+         il mondo 3D quando l'interruttore è acceso. */
+      function setMpMode(on) {
+        const flag = !!on;
+        window.MP_ACTIVE = flag;
+        document.documentElement.classList.toggle('mp-active', flag);
+        window.dispatchEvent(new CustomEvent('mp-mode', { detail: { active: flag } }));
+        return flag;
+      }
+
+      function goMpWorld() {
+        setMpMode(true);
+        closeLobby();
+        const p3 = window.__pino3d;
+        if (p3 && p3.available && typeof p3.startOpen === 'function') {
+          p3.startOpen();
+        }
+      }
+
+      window.MP_goWorld = goMpWorld;
+      window.MP_setMode = setMpMode;
+      window.MP_stopMode = function () { if (window.MP_ACTIVE) setMpMode(false); };
+
+      /* Eventi in cattura: agiscono prima dei listener di game.js/mode3d.js.
+         - Open World e Multiplayer accendono l'interruttore;
+         - 2D e Storia lo spengono;
+         - quando l'interruttore è acceso, il pulsante Open World del menu
+           (che mode3d.js avrebbe avviato in single-player) viene rimandato
+           al mondo multiplayer. */
+      document.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        const id = btn ? btn.id : '';
+        if (id === 'start3dOpenBtn' || id === 'startMpBtn') {
+          setMpMode(true);
+        } else if (id === 'startBtn' || id === 'start3dBtn') {
+          if (window.MP_ACTIVE) setMpMode(false);
+        } else if (id === 'mpStartBtn') {
+          setMpMode(true);
+        }
+      }, true);
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (btn && btn.id === 'start3dOpenBtn' && window.MP_ACTIVE) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          goMpWorld();
+        }
+      });
+
+      window.addEventListener('mp-mode', (e) => {
+        const on = !!(e && e.detail && e.detail.active);
+        if (!on) return;
+        // se il 3D è già attivo (es. si è entrati in stanza mentre si giocava
+        // in single-player) il motore 3D deve solo riagganciare la stanza
+        const p3 = window.__pino3d;
+        if (p3 && p3.isActive && p3.isActive() && window.Net && window.Net.inRoom && window.Net.inRoom()) {
+          try { window.dispatchEvent(new CustomEvent('mp-started')); } catch (err) {}
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
