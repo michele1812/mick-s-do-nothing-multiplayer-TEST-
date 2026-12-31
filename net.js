@@ -12,7 +12,7 @@
   // Se il gioco è pubblicato online (https) e non è stato indicato ?ws=,
   // si usa il server configurato qui sotto: basta cambiarlo una volta e
   // il link del gioco resta unico per tutti.
-  const PUBLIC_WS = '';
+  const PUBLIC_WS = 'wss://mick-s-do-nothing-multiplayer-test.onrender.com';
 
   const DEFAULT_WS = PUBLIC_WS || (function () {
     try {
