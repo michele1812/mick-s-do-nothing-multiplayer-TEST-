@@ -1,0 +1,28 @@
+# Configurazione per Render.com — server multiplayer di "Spaccio in Intervallo"
+#
+# Come si usa:
+#   1. Carica il progetto su GitHub (con questa cartella dentro).
+#   2. Su https://dashboard.render.com -> New + -> Blueprint
+#      e scegli il tuo repository: Render legge questo file e crea il servizio.
+#   3. Quando il servizio è "Live", copia l'indirizzo che ti mostra
+#      (es. https://spaccio-server.onrender.com) e mettilo in net.js:
+#         const PUBLIC_WS = 'wss://spaccio-server.onrender.com';
+#      (https:// diventa wss:// per il WebSocket).
+#
+# Piano free: il servizio si "addormenta" dopo 15 minuti senza traffico e
+# riparte alla prima richiesta (circa 30-50 secondi). Per evitarlo basta
+# aprire il link del gioco un minuto prima di giocare.
+
+services:
+  - type: web
+    name: spaccio-server
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20.11.1"
