@@ -1,0 +1,13 @@
+{
+  "name": "spaccio-intervallo-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server WebSocket a stanze per la modalità 3D Open World di Spaccio in Intervallo",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
